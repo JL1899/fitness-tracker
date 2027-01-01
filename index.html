@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tracker">
+<title>Jan-Luca's Aktivitätentracker</title>
+<style>
+:root{color-scheme:light;--bg:#eef1f4;--card:#fff;--ink:#17212e;--mute:#596575;--line:#d3d9e0;--run:#c8431d;--gym:#2856c4;--str:#147a59;--oth:#7a3fb5;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#111821;--card:#1b2430;--ink:#eef2f7;--mute:#9eabbc;--line:#303c4c;--run:#ff8760;--gym:#86a9ff;--str:#55d0a6;--oth:#c79bff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111821;--card:#1b2430;--ink:#eef2f7;--mute:#9eabbc;--line:#303c4c;--run:#ff8760;--gym:#86a9ff;--str:#55d0a6;--oth:#c79bff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem}
+h1,h2{font-family:"Barlow Condensed",sans-serif;margin:1.2rem 0 .5rem}
+h1{font-size:1.9rem;margin-top:0}
+nav{display:flex;gap:.25rem;margin-bottom:.8rem}nav button{flex:1;min-width:0;padding:.4rem .1rem}
+nav button[aria-current=page]{background:var(--ink);color:var(--bg)}
+.kpi,.cal{display:grid;gap:.4rem;grid-template-columns:1fr 1fr;margin-bottom:.8rem}
+.kpi div{background:var(--card);border-radius:.6rem;padding:.6rem}.kpi strong{font:700 1.8rem "Barlow Condensed",sans-serif;display:block}
+.cal{grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.cal button{padding:.2rem 0;min-height:3.2rem}.cal button.sel{border:2px solid var(--ink)}
+.cal em{display:flex;justify-content:center;gap:2px;height:8px}.cal em i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+svg{width:100%;height:auto;color:var(--gym)}
+button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:.6rem;min-height:2.75rem}
+button{cursor:pointer}button:disabled{opacity:.5}
+.row{display:flex;gap:.5rem;align-items:center}.row>*{flex:1;min-width:0}
+.row .s{flex:0 0 3rem}
+select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:.4rem;min-height:2.75rem;width:100%}
+#add{display:grid;grid-template-columns:1fr 1fr}
+.ex{margin-bottom:.5rem;flex-wrap:wrap}.ex select{flex:1 0 100%}
+.lane{margin:.8rem 0;color:var(--c)}
+.lane b{display:flex;justify-content:space-between}
+.track{display:flex;gap:4px;margin-top:.3rem}
+.track i{flex:1;height:1.1rem;border:2px solid var(--c);transform:skewX(-18deg)}
+.track i.on{background:var(--c)}
+.add button{background:var(--c);color:var(--card);border:0;font-weight:600;min-height:4.5rem}
+.entry{display:block;width:100%;text-align:left;margin-bottom:.4rem;border-left:6px solid var(--c)}
+small{color:var(--mute);display:block}
+#form{background:var(--card);border:2px solid var(--c);border-radius:.8rem;padding:.8rem;margin-top:.6rem}
+#form input{width:100%}label{display:block;margin-bottom:.5rem}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Jan-Luca's Aktivitätentracker</h1>
+<nav id="nav"></nav>
+<p id="status" role="status">Lädt …</p>
+<section id="woche">
+<div class="kpi" id="kpi"></div>
+<div class="row"><button class="s" id="prev" aria-label="Vorherige Woche">‹</button><strong id="week" style="text-align:center"></strong><button class="s" id="next" aria-label="Nächste Woche">›</button></div>
+<div id="lanes"></div>
+<h2>Einheit eintragen</h2>
+<div class="row add" id="add"></div>
+<div id="form" hidden></div>
+<h2>Einheiten dieser Woche</h2>
+<div id="list"></div>
+</section>
+<section id="kalender" hidden>
+<div class="row"><button class="s" id="mprev" aria-label="Vorheriger Monat">‹</button><strong id="month" style="text-align:center"></strong><button class="s" id="mnext" aria-label="Nächster Monat">›</button></div>
+<div class="cal" id="cal"></div><div id="day"></div>
+</section>
+<section id="ziele" hidden><h2>Wochenziele</h2><div id="goals"></div>
+<h2>Datensicherung</h2><div class="row"><button id="exp">Sichern</button><button id="imp">Wiederherstellen</button></div><input type="file" id="file" accept=".json,application/json" hidden></section>
+<section id="gewicht" hidden><h2>Körpergewicht</h2>
+<div class="row"><input type="date" id="wdate" aria-label="Datum"><input type="number" id="wkg" min="0" step="0.1" placeholder="kg" aria-label="Gewicht in kg"><button id="wsave" disabled>Speichern</button></div>
+<div id="chart"></div><div id="wlist"></div></section>
+</main>
+<script>
+const T={run:['Joggen','--run'],gym:['Fitnessstudio','--gym'],str:['Dehnen','--str'],oth:['Sonstige','--oth']};
+const EX=['Klimmzüge','Bankdrücken','Squats'];
+const SPORTS=['Fußball','Schwimmen','Squash','Padel','Volleyball','Spinning','Radfahren','Tennis','Badminton','Basketball','Wandern','Yoga','Andere Sportart'];
+const label=x=>x.sport||T[x.type][0];
+const choose=(list,value,name)=>{const s=el('select',{ariaLabel:name},...(value&&!list.includes(value)?[value,...list]:list).map(v=>el('option',{value:v,textContent:v})));if(value)s.value=value;return s};
+let goals={run:2,gym:3,str:2,oth:0},items=[],offset=0,mo=0,sel=null,pick=null,wsure=null,col=null,ready=false;
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const color=(e,t)=>{e.style.setProperty('--c',`var(${T[t][1]})`);return e};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const nice=s=>new Date(s+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'numeric'});
+function range(){const a=new Date();a.setHours(12,0,0,0);a.setDate(a.getDate()-(a.getDay()+6)%7+offset*7);const b=new Date(a);b.setDate(a.getDate()+6);return[iso(a),iso(b)]}
+function details(x){const p=[];if(x.min)p.push(x.min+' min');if(x.km)p.push(String(x.km).replace('.',',')+' km');(x.ex||[]).forEach(e=>p.push(`${e.name}: ${e.reps||'–'} Wdh.${e.kg?', '+e.kg+' kg':''}`));return p.join(' | ')}
+function render(){
+ const [a,b]=range(),all=items.filter(x=>T[x.type]),week=all.filter(x=>x.date>=a&&x.date<=b).sort((x,y)=>y.date.localeCompare(x.date));
+ $('week').textContent=`${nice(a)} – ${nice(b)}`;
+ $('lanes').replaceChildren(...Object.keys(T).map(t=>{const n=week.filter(x=>x.type===t).length,g=goals[t];
+  const track=el('div',{className:'track'});for(let i=0;i<g;i++)track.append(el('i',{className:i<n?'on':''}));
+  return color(el('div',{className:'lane'},el('b',{},el('span',{textContent:T[t][0]}),el('span',{textContent:g?`${n} von ${g}${n>=g?' ✓':''}`:`${n} Einheiten`})),track),t)}));
+ $('list').replaceChildren(...(week.length?week.map(x=>color(el('button',{className:'entry',onclick:()=>openForm(x.type,x)},el('strong',{textContent:`${label(x)}, ${nice(x.date)}`}),el('small',{textContent:details(x)||'Erledigt'})),x.type)):[el('p',{textContent:'Noch nichts eingetragen. Tippe oben auf eine Sportart.'})]));
+ extras(all,week);
+ $('goals').replaceChildren(...Object.keys(T).map(t=>{const step=d=>el('button',{className:'s',textContent:d>0?'+':'−',disabled:!ready,ariaLabel:`Ziel ${T[t][0]} ${d>0?'erhöhen':'senken'}`,onclick:()=>{goals={...goals,[t]:Math.min(7,Math.max(t==='oth'?0:1,goals[t]+d))};render();save('goals',goals)}});
+  return el('div',{className:'row'},el('span',{textContent:`${T[t][0]}: ${goals[t]}× pro Woche`}),step(-1),step(1))}));
+}
+async function save(id,data){
+ if(!col)return true;
+ try{data?await col.doc(id).set(data):await col.doc(id).delete();$('status').textContent='';return true}
+ catch(e){$('status').textContent='Nicht gespeichert. Der Gerätespeicher ist nicht verfügbar.';return false}
+}
+function openForm(type,x){
+ const f=color($('form'),type),[a,b]=range(),today=iso(new Date());
+ const field=(text,props)=>{const i=el('input',props);return[el('label',{},text,i),i]};
+ const [dl,date]=field('Datum',{type:'date',value:x?x.date:pick||(today>=a&&today<=b?today:a)});
+ f.replaceChildren(el('h2',{textContent:`${T[type][0]} ${x?'bearbeiten':'eintragen'}`}),dl);
+ let min,km;const rows=el('div');
+ const addEx=(e={})=>{const n=choose(EX,e.name,'Übung'),r=el('input',{type:'number',min:0,placeholder:'Wdh.',value:e.reps||'',ariaLabel:'Wiederholungen'}),k=el('input',{type:'number',min:0,step:.5,placeholder:'kg',value:e.kg||'',ariaLabel:'Gewicht in kg'});const row=el('div',{className:'row ex'},n,r,k,el('button',{className:'s',textContent:'✕',ariaLabel:'Übung entfernen',onclick:()=>row.remove()}));const sync=()=>{k.hidden=n.value==='Klimmzüge'&&!e.kg};n.onchange=()=>{if(n.value==='Klimmzüge')k.value='';sync()};sync();rows.append(row)};
+ let sport;
+ if(type==='oth'){sport=choose(SPORTS,x?.sport,'Sportart');f.append(el('label',{},'Sportart',sport));let l;[l,min]=field('Dauer in Minuten (optional)',{type:'number',min:0,value:x?.min||''});f.append(l)}
+ if(type==='run'){let l;[l,min]=field('Dauer in Minuten',{type:'number',min:0,value:x?.min||''});f.append(l);[l,km]=field('Distanz in km',{type:'number',min:0,step:.01,value:x?.km||''});f.append(l)}
+ if(type==='gym'){(x?.ex||[]).forEach(addEx);f.append(rows,el('button',{textContent:'+ Übung hinzufügen',onclick:()=>addEx()}))}
+ const ok=el('button',{textContent:'Speichern',onclick:async()=>{
+  if(!date.value){$('status').textContent='Bitte wähle ein Datum.';return}
+  ok.disabled=true;
+  const id=x?x.id:'e'+Date.now(),d={type,date:date.value};
+  if(min)d.min=+min.value||0;
+  if(km)d.km=+km.value||0;
+  if(sport)d.sport=sport.value;
+  if(type==='gym')d.ex=[...rows.children].map(r=>{const [n,w,k]=r.children;return{name:n.value.trim(),reps:+w.value||0,kg:+k.value||0}}).filter(e=>e.name);
+  if(await save(id,d)){items=items.filter(i=>i.id!==id).concat({id,...d});f.hidden=true;render()}else ok.disabled=false}});
+ const btns=el('div',{className:'row'},el('button',{textContent:'Abbrechen',onclick:()=>f.hidden=true}),ok);btns.style.marginTop='.6rem';f.append(btns);
+ if(x){let sure=false;const del=el('button',{textContent:'Löschen',onclick:async()=>{if(!sure){sure=true;del.textContent='Wirklich löschen?';return}if(await save(x.id,null)){items=items.filter(i=>i.id!==x.id);f.hidden=true;render()}}});del.style.marginTop='.5rem';f.append(del)}
+ f.hidden=false;f.scrollIntoView({block:'nearest'});
+}
+Object.keys(T).forEach(t=>$('add').append(color(el('button',{textContent:'+ '+T[t][0],disabled:true,onclick:()=>{pick=null;openForm(t)}}),t)));
+const num=n=>n.toLocaleString('de-DE',{maximumFractionDigits:1});
+const entry=x=>color(el('button',{className:'entry',onclick:()=>{jump(x.date);openForm(x.type,x)}},el('strong',{textContent:label(x)}),el('small',{textContent:details(x)||'Erledigt'})),x.type);
+function jump(date){
+ const monday=s=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()-(d.getDay()+6)%7);return d};
+ offset=Math.round((monday(date)-monday(iso(new Date())))/6048e5);location.hash='woche';show('woche');render()
+}
+function extras(all,week){
+ const now=new Date(),y=String(now.getFullYear()),year=all.filter(x=>x.date.startsWith(y)&&x.date<=iso(now));
+ const weeks=Math.max(1,((now-new Date(+y,0,1))/864e5+1)/7);
+ $('kpi').replaceChildren(...[[week.length,'Einheiten in dieser Woche'],[year.length,'Einheiten '+y],[num(year.length/weeks),'Ø Einheiten pro Woche'],[num(year.reduce((s,x)=>s+(x.km||0),0)),'km gelaufen '+y]].map(([v,t])=>el('div',{},el('strong',{textContent:v}),t)));
+ const m=new Date(now.getFullYear(),now.getMonth()+mo,1,12);
+ $('month').textContent=m.toLocaleDateString('de-DE',{month:'long',year:'numeric'});
+ const cells=['Mo','Di','Mi','Do','Fr','Sa','So'].map(t=>el('small',{textContent:t}));
+ for(let i=0;i<(m.getDay()+6)%7;i++)cells.push(el('span'));
+ for(let d=new Date(m);d.getMonth()===m.getMonth();d.setDate(d.getDate()+1)){
+  const key=iso(d),list=all.filter(x=>x.date===key);
+  cells.push(el('button',{className:key===sel?'sel':'',ariaLabel:`${nice(key)}, ${list.length} Einheiten`,onclick:()=>{sel=key;render()}},String(d.getDate()),el('em',{},...list.slice(0,4).map(x=>color(el('i'),x.type)))))}
+ $('cal').replaceChildren(...cells);
+ if(sel){const list=all.filter(x=>x.date===sel);
+  $('day').replaceChildren(el('h2',{textContent:nice(sel)}),...list.map(entry),el('p',{textContent:list.length?'':'Keine Einheit an diesem Tag.'}),el('button',{textContent:'Diese Woche öffnen und eintragen',onclick:()=>{pick=sel;jump(sel)}}))}
+ const w=items.filter(x=>x.type==='weight').sort((p,q)=>p.date.localeCompare(q.date));
+ $('chart').replaceChildren();
+ if(w.length>1){const t=w.map(x=>Date.parse(x.date)),k=w.map(x=>x.kg),lo=Math.min(...k),hi=Math.max(...k);
+  const pts=w.map((x,i)=>`${5+290*(t[i]-t[0])/(t.at(-1)-t[0]||1)},${105-90*(x.kg-lo)/(hi-lo||1)}`).join(' ');
+  $('chart').innerHTML=`<svg viewBox="0 0 300 120" role="img" aria-label="Gewichtsverlauf"><polyline fill="none" stroke="currentColor" stroke-width="3" points="${pts}"/></svg>`;
+  $('chart').append(el('small',{textContent:`${num(lo)} bis ${num(hi)} kg. Veränderung seit Beginn: ${num(k.at(-1)-k[0])} kg`}))}
+ $('wlist').replaceChildren(...(w.length?[...w].reverse().map(x=>{const del=el('button',{className:'s',textContent:wsure===x.id?'Ja?':'✕',ariaLabel:'Eintrag löschen',onclick:async()=>{if(wsure!==x.id){wsure=x.id;render();return}if(await save(x.id,null)){items=items.filter(i=>i.id!==x.id);render()}}});
+  return el('div',{className:'row'},el('button',{textContent:`${nice(x.date)}: ${num(x.kg)} kg`,onclick:()=>{$('wdate').value=x.date;$('wkg').value=x.kg}}),del)}):[el('p',{textContent:'Noch kein Gewicht eingetragen.'})]));
+}
+const V={woche:'Woche',kalender:'Kalender',ziele:'Ziele',gewicht:'Gewicht'};
+function show(v){if(!V[v])v='woche';for(const k in V)$(k).hidden=k!==v;[...$('nav').children].forEach(b=>b.ariaCurrent=b.dataset.v===v?'page':'false')}
+for(const k in V){const b=el('button',{textContent:V[k],onclick:()=>{location.hash=k;show(k)}});b.dataset.v=k;$('nav').append(b)}
+addEventListener('hashchange',()=>show(location.hash.slice(1)));show(location.hash.slice(1));
+$('mprev').onclick=()=>{mo--;render()};$('mnext').onclick=()=>{mo++;render()};
+$('wdate').value=iso(new Date());
+$('wsave').onclick=async()=>{const date=$('wdate').value,kg=+$('wkg').value;
+ if(!date||!(kg>0)){$('status').textContent='Bitte Datum und Gewicht eingeben.';return}
+ const id='w'+date,d={type:'weight',date,kg};
+ if(await save(id,d)){items=items.filter(i=>i.id!==id).concat({id,...d});$('wkg').value='';$('status').textContent='Gewicht gespeichert.';render()}};
+function enable(){ready=true;$('wsave').disabled=false;[...$('add').children].forEach(b=>b.disabled=false);render()}
+function demo(){$('status').textContent='Speichern ist hier nicht möglich: Einträge gehen beim Schließen verloren. Öffne die App angemeldet über deinen Link.';enable()}
+$('prev').onclick=()=>{offset--;$('form').hidden=true;render()};
+$('next').onclick=()=>{offset++;$('form').hidden=true;render()};
+render();
+const KEY='tracker-v1';
+let data={};
+try{data=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const write=next=>{localStorage.setItem(KEY,JSON.stringify(next));data=next};
+col={doc:id=>({set:async v=>write({...data,[id]:v}),delete:async()=>{const n={...data};delete n[id];write(n)}})};
+function load(){items=[];for(const [id,v] of Object.entries(data))id==='goals'?goals={...goals,...v}:items.push({...v,id});render()}
+$('exp').onclick=async()=>{const name=`tracker-sicherung-${iso(new Date())}.json`,f=new File([JSON.stringify(data)],name,{type:'application/json'});
+ if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}return}
+ const a=el('a',{href:URL.createObjectURL(f),download:name});a.click()};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;
+ try{const n=JSON.parse(await f.text());
+  const ok=Object.entries(n).every(([id,v])=>id==='goals'||(v&&/^\d{4}-\d\d-\d\d$/.test(v.date)&&(v.type in T||v.type==='weight')));
+  if(!ok)throw 0;write({...data,...n});load();$('status').textContent='Daten wiederhergestellt.'}
+ catch(e){$('status').textContent='Diese Datei ist keine gültige Sicherung.'}
+ $('file').value=''};
+$('status').textContent='';enable();load();
+navigator.storage?.persist?.();
+navigator.serviceWorker?.register('sw.js');
+</script>
+</body>
+</html>
